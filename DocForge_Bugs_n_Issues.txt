@@ -1,0 +1,5 @@
+1 - Quando uso pelo menu de contexto, o app só junta ou separa 5 paginas, quando deveria juntar todos os documentos selecionados. 
+
+2 - Varificar se o app identifica documentos com o nome "Documento_XXXX.pdf", onde XXXX é uma sequencia de numeros como 0001. (Exemplo: Documento_0001.pdf, Documento_0002.pdf, Documento_0003.pdf, ... , Documento_XXXX.pdf"). Na verdade, o app deve identificar as partes de um documento, independente da quantidade de partes. 
+
+3 - Bug: quando uso atravez do menu de contexto, não so ocorre o erro do topico 1, como uma janela do app é aberta para cada documento que selecionei. Na verdade, não deveria abrir janela nenhuma, o app deveria apenas executar as funções de juntar e expandir os PDFs sem abrir a UI. Ao final da execução, se for executado um merge, o usuário deve inserir o nome do arquivo que foi juntado direto no Explorer. Mas se for realizado uma expansão (quebra de cada pagina do arquivo em arquivos separados), o nome deve seguir o padrão "Nome_do_Documento_XXXX.pdf", onde XXXX representa o numero da parte. 
