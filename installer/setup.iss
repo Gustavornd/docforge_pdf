@@ -4,7 +4,9 @@
 ; ==============================================================================
 
 #define MyAppName "DocForge PDF"
-#define MyAppVersion "1.1.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "Gustavornd"
 #define MyAppURL "https://github.com/Gustavornd/docforge_pdf"
 #define MyAppExeName "DocForge PDF.exe"

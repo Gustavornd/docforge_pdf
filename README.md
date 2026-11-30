@@ -11,6 +11,19 @@
   <img src="https://img.shields.io/badge/Engine-PyMuPDF%20(Fitz)-green" alt="PDF Engine" />
   <img src="https://img.shields.io/badge/Tests-60%20passed-success" alt="Tests status" />
   <img src="https://img.shields.io/badge/Installer-Inno%20Setup-informational" alt="Inno Setup" />
+  <a href="https://github.com/Gustavornd/docforge_pdf/releases/latest">
+    <img src="https://img.shields.io/badge/Release-v1.1.0-brightgreen?logo=github" alt="Latest Release" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Gustavornd/docforge_pdf/releases/latest/download/DocForge_PDF_Setup_v1.1.0.exe">
+    <strong>⬇️ Baixar Instalador para Windows (DocForge_PDF_Setup_v1.1.0.exe)</strong>
+  </a>
+  &nbsp;•&nbsp;
+  <a href="https://github.com/Gustavornd/docforge_pdf/releases/latest">Ver Notas de Lançamento</a>
+  &nbsp;•&nbsp;
+  <a href="./CHANGELOG.md">Changelog</a>
 </p>
 
 ---
@@ -52,18 +65,17 @@ O **DocForge PDF** é uma aplicação desktop rápida, moderna e leve para manip
 ## 🚀 Guia de Instalação
 
 ### Opção 1: Via Instalador Windows (.exe) — Recomendado para Usuários
-*Não requer ter Python instalado no computador.*
+*Não requer ter Python, Git ou qualquer dependência instalada no computador.*
 
-1. Acesse a pasta `dist_installer/` (ou baixe da aba de **Releases** do GitHub).
-2. Execute o instalador:
-   ```text
-   DocForge_PDF_Setup_v1.1.0.exe
-   ```
+1. Acesse a página [**Releases do GitHub**](https://github.com/Gustavornd/docforge_pdf/releases/latest) e baixe o arquivo **`DocForge_PDF_Setup_v1.1.0.exe`** (ou clique no [link direto de download](https://github.com/Gustavornd/docforge_pdf/releases/latest/download/DocForge_PDF_Setup_v1.1.0.exe)).
+2. Execute o instalador baixado.
+   > **Nota sobre o Windows SmartScreen:** Como o instalador ainda não possui assinatura digital comercial, o Windows Defender pode exibir *"O Windows protegeu o computador"*. Basta clicar em **Mais informações** → **Executar assim mesmo**.
 3. O assistente de instalação permitirá:
    * Escolher se deseja instalar apenas para o usuário atual (sem necessidade de privilégios de Administrador) ou para todos os usuários da máquina.
    * Criar atalho na Área de Trabalho e no Menu Iniciar.
    * Ativar a integração automática com o menu do botão direito do Windows.
-4. Para desinstalar futuramente, utilize o desinstalador padrão do Windows em **Configurações > Aplicativos > Aplicativos Instalados**.
+4. **Uso rápido após instalar:** selecione um ou mais arquivos `.pdf` no Windows Explorer, clique com o botão direito (no Windows 11, pressione `Shift + F10` ou clique em **Mostrar mais opções**) → **DocForge PDF** e escolha entre **Juntar PDFs**, **Expandir PDF** ou **Abrir no DocForge**.
+5. Para desinstalar futuramente, utilize o desinstalador padrão do Windows em **Configurações > Aplicativos > Aplicativos Instalados**.
 
 ---
 
@@ -153,6 +165,13 @@ Compila o executável via PyInstaller e em seguida empacota no instalador oficia
 .\build_setup.bat
 ```
 *(Requer o [Inno Setup 6](https://jrsoftware.org/isinfo.php) instalado no sistema, instalável via `winget install JRSoftware.InnoSetup`)*.
+
+### 3. Publicar Release Automático no GitHub
+O workflow [`.github/workflows/release.yml`](./.github/workflows/release.yml) executa os testes, compila o executável + instalador Inno Setup em ambiente limpo (`windows-latest`), gera o checksum `.sha256` e publica automaticamente na aba **Releases** sempre que uma tag `v*` é enviada:
+```bash
+git tag -a v1.1.0 -m "Release v1.1.0"
+git push origin v1.1.0
+```
 
 ---
 

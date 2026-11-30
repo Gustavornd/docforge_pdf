@@ -1,0 +1,121 @@
+name: Build and Release Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versão do release sem o prefixo v (ex: 1.1.0)"
+        required: false
+        default: "1.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Run automated tests (Core, IPC stress, Registry, CLI)
+        env:
+          DOCFORGE_NO_EXPLORER: "1"
+        run: |
+          python -m pytest tests/test_ipc_collector.py tests/test_sorter.py tests/test_pdf_engine.py tests/test_main.py tests/test_win_registry.py -v
+
+      - name: Resolve release version
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag.TrimStart("v")
+          } else {
+            $ver = "${{ inputs.version }}"
+            if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "1.1.0" }
+            $tag = "v$ver"
+          }
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TAG_NAME=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Building DocForge PDF version $ver (tag $tag)"
+
+      - name: Build executable with PyInstaller
+        run: |
+          pyinstaller --noconfirm `
+            --onedir `
+            --noconsole `
+            --name "DocForge PDF" `
+            --collect-all customtkinter `
+            --collect-all pymupdf `
+            --add-data "docforge_pdf;docforge_pdf" `
+            main.py
+
+      - name: Locate or install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $candidates = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+              "${env:LocalAppData}\Programs\Inno Setup 6\ISCC.exe"
+            )
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            choco install innosetup -y
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "ISCC.exe (Inno Setup) não encontrado."
+          }
+          "ISCC_EXE=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Compile Windows Setup Installer
+        shell: pwsh
+        run: |
+          & "$env:ISCC_EXE" "/DMyAppVersion=$env:APP_VERSION" "installer\setup.iss"
+
+      - name: Generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $exeName = "DocForge_PDF_Setup_v$($env:APP_VERSION).exe"
+          $exePath = Join-Path "dist_installer" $exeName
+          if (-not (Test-Path $exePath)) {
+            throw "Instalador não encontrado em $exePath"
+          }
+          $hash = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToUpperInvariant()
+          "$hash  $exeName" | Out-File -FilePath "$exePath.sha256" -Encoding ascii -NoNewline
+
+      - name: Upload installer build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DocForge_PDF_Setup_v${{ env.APP_VERSION }}
+          path: |
+            dist_installer/DocForge_PDF_Setup_v*.exe
+            dist_installer/DocForge_PDF_Setup_v*.exe.sha256
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "DocForge PDF ${{ env.TAG_NAME }}"
+          generate_release_notes: true
+          files: |
+            dist_installer/DocForge_PDF_Setup_v*.exe
+            dist_installer/DocForge_PDF_Setup_v*.exe.sha256
