@@ -108,7 +108,22 @@ def test_split_all_pages(tmp_path):
     assert len(files) == 4
     for idx, f in enumerate(files, start=1):
         assert os.path.exists(f)
-        assert f.endswith(f"Parte_{idx:03d}.pdf")
+        assert f.endswith(f"Parte_{idx:04d}.pdf")
+        doc = fitz.open(f)
+        assert doc.page_count == 1
+        doc.close()
+
+
+def test_split_all_pages_15_pages_nome_documento_xxxx(tmp_path):
+    src = str(tmp_path / "Nome_do_Documento.pdf")
+    _create_sample_pdf(src, page_count=15)
+
+    out_dir = str(tmp_path / "split_15")
+    files = split_all_pages(src, out_dir)
+
+    assert len(files) == 15
+    for idx, f in enumerate(files, start=1):
+        assert os.path.basename(f) == f"Nome_do_Documento_{idx:04d}.pdf"
         doc = fitz.open(f)
         assert doc.page_count == 1
         doc.close()

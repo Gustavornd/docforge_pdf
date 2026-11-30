@@ -50,27 +50,29 @@ def detect_scanner_sequence(file_list: List[str]) -> Tuple[bool, str]:
         return False, ""
 
     # Regex para capturar prefixo e número final no stem do arquivo (sem extensão)
-    # Suporta formatos como: Doc_001, Scan-02, Arquivo 10, Página1, 001
-    pattern = re.compile(r'^(.*?)(\d+)$')
-    
+    # Suporta formatos como: Documento_0001, Scan-02, Arquivo 10, 001, Documento (1), Documento_(0001)
+    paren_pattern = re.compile(r'^(.*?)[\s_\-]*\((\d+)\)$')
+    suffix_pattern = re.compile(r'^(.*?)(\d+)$')
+
     canonical_prefix = None
     original_prefix_sample = ""
     seen_numbers = set()
 
     for item in file_list:
         stem = Path(item).stem
-        match = pattern.match(stem)
+        match = paren_pattern.match(stem) or suffix_pattern.match(stem)
         if not match:
             # O nome não termina em dígitos
             return False, ""
-        
+
         prefix, num_str = match.group(1), match.group(2)
-        norm_prefix = prefix.strip().lower()
+        clean_item_prefix = re.sub(r'[\s_\-]+$', '', prefix).strip()
+        norm_prefix = clean_item_prefix.lower()
         num_val = int(num_str)
 
         if canonical_prefix is None:
             canonical_prefix = norm_prefix
-            original_prefix_sample = prefix
+            original_prefix_sample = clean_item_prefix
         elif norm_prefix != canonical_prefix:
             # Prefixos diferentes (ex: RG_01 e CPF_02)
             return False, ""
@@ -80,9 +82,7 @@ def detect_scanner_sequence(file_list: List[str]) -> Tuple[bool, str]:
             return False, ""
         seen_numbers.add(num_val)
 
-    # Limpar separadores finais do prefixo (como _, -, espaço)
-    clean_prefix = re.sub(r'[\s_\-]+$', '', original_prefix_sample).strip()
-    return True, clean_prefix
+    return True, original_prefix_sample
 
 
 def is_scanner_sequence(file_list: List[str]) -> bool:

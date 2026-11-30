@@ -79,7 +79,7 @@ if %ERRORLEVEL% EQU 0 (
     echo ======================================================================
     echo   [SUCESSO] Instalador gerado com sucesso!
     echo   Local do arquivo:
-    echo   dist_installer\DocForge_PDF_Setup_v1.0.0.exe
+    echo   dist_installer\DocForge_PDF_Setup_v1.1.0.exe
     echo ======================================================================
 ) else (
     echo.

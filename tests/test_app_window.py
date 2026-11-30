@@ -311,9 +311,9 @@ def test_split_all_pages_execution(temp_dir):
             if hasattr(app, "_current_worker") and app._current_worker.is_alive():
                 app._current_worker.join(timeout=2.0)
 
-            assert os.path.isfile(os.path.join(temp_dir, "Page_001.pdf"))
-            assert os.path.isfile(os.path.join(temp_dir, "Page_002.pdf"))
-            assert os.path.isfile(os.path.join(temp_dir, "Page_003.pdf"))
+            assert os.path.isfile(os.path.join(temp_dir, "Page_0001.pdf"))
+            assert os.path.isfile(os.path.join(temp_dir, "Page_0002.pdf"))
+            assert os.path.isfile(os.path.join(temp_dir, "Page_0003.pdf"))
     finally:
         app.destroy()
 

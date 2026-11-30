@@ -205,7 +205,7 @@ class DocForgeApp(ctk.CTk):
 
         badge_lbl = ctk.CTkLabel(
             header,
-            text="v1.0.0",
+            text="v1.1.0",
             font=ctk.CTkFont(size=11, weight="bold"),
             fg_color=("gray75", "#333333"),
             corner_radius=6,
@@ -968,13 +968,13 @@ class DocForgeApp(ctk.CTk):
         self.entry_split_prefix = ctk.CTkEntry(
             row_pfx,
             textvariable=self.split_prefix_var,
-            placeholder_text="ex: Pagina (gera Pagina_001.pdf, Pagina_002.pdf...)",
+            placeholder_text="ex: Pagina (gera Pagina_0001.pdf, Pagina_0002.pdf...)",
         )
         self.entry_split_prefix.pack(side="left", fill="x", expand=True)
 
         lbl_pfx_hint = ctk.CTkLabel(
             self.frame_mode2_content,
-            text="Gera um arquivo PDF separado para cada folha: <Prefixo>_001.pdf, <Prefixo>_002.pdf...",
+            text="Gera um arquivo PDF separado para cada folha: <Prefixo>_0001.pdf, <Prefixo>_0002.pdf...",
             font=ctk.CTkFont(size=11),
             text_color="gray50",
             anchor="w",
@@ -1295,9 +1295,9 @@ class DocForgeApp(ctk.CTk):
             card_reg,
             text=(
                 "Adiciona comandos ao botão direito para arquivos PDF e pastas no Windows Explorer:\n"
-                " • Juntar PDFs no DocForge\n"
-                " • Merge Rápido (Auto-Ordem para Scans)\n"
-                " • Separar / Extrair Páginas\n"
+                " • Juntar PDFs (automático + renomear no Explorer)\n"
+                " • Expandir PDF (Separar Páginas em _XXXX.pdf)\n"
+                " • Abrir no DocForge (Interface Completa)\n"
                 " • Juntar todos os PDFs desta pasta\n"
                 "Instalação 100% segura no perfil de usuário (HKCU), sem exigir privilégios de Administrador."
             ),
@@ -1405,7 +1405,7 @@ class DocForgeApp(ctk.CTk):
             card_about,
             text=(
                 "DocForge PDF - Ferramenta Especializada em União e Extração de Documentos\n"
-                "Versão: 1.0.0 (Produção)\n"
+                "Versão: 1.1.0 (Produção)\n"
                 "Motor PDF: PyMuPDF (fitz) de Alta Performance\n"
                 "Interface: CustomTkinter\n\n"
                 "🔒 Privacidade Garantida: Toda a manipulação de documentos é realizada localmente na sua máquina.\n"

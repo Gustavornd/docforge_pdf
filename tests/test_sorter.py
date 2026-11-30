@@ -119,3 +119,44 @@ def test_suggest_output_filename():
 
     # Empty list
     assert suggest_output_filename([]) == "Documentos_Unificados.pdf"
+
+
+def test_detect_scanner_sequence_documento_xxxx_any_count():
+    # 30 partes no padrão Documento_XXXX.pdf fora de ordem
+    files_30 = [f"C:/scans/Documento_{i:04d}.pdf" for i in range(30, 0, -1)]
+    sorted_30 = natural_sort(files_30)
+    assert sorted_30[0].endswith("Documento_0001.pdf")
+    assert sorted_30[-1].endswith("Documento_0030.pdf")
+
+    is_seq, prefix = detect_scanner_sequence(files_30)
+    assert is_seq is True
+    assert prefix == "Documento"
+    assert suggest_output_filename(files_30) == "Documento_Completo.pdf"
+
+    # 120 partes
+    files_120 = [f"C:/scans/Documento_{i:04d}.pdf" for i in range(1, 121)]
+    assert detect_scanner_sequence(files_120) == (True, "Documento")
+
+
+def test_detect_scanner_sequence_digit_transitions_mixed_sep_and_parens():
+    # Transição 0999 -> 1000 -> 10000
+    trans = [
+        "C:/scans/Documento_10000.pdf",
+        "C:/scans/Documento_0999.pdf",
+        "C:/scans/Documento_1000.pdf",
+    ]
+    assert [p.split("/")[-1] for p in natural_sort(trans)] == [
+        "Documento_0999.pdf",
+        "Documento_1000.pdf",
+        "Documento_10000.pdf",
+    ]
+    assert detect_scanner_sequence(trans) == (True, "Documento")
+
+    # Separadores mistos (_ e -)
+    mixed = ["C:/scans/Documento_0001.pdf", "C:/scans/Documento-0002.pdf"]
+    assert detect_scanner_sequence(mixed) == (True, "Documento")
+
+    # Sufixo numérico entre parênteses
+    parens = ["C:/scans/Documento (1).pdf", "C:/scans/Documento (2).pdf", "C:/scans/Documento (10).pdf"]
+    assert detect_scanner_sequence(parens) == (True, "Documento")
+    assert suggest_output_filename(parens) == "Documento_Completo.pdf"

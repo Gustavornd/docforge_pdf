@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Platform Windows" />
   <img src="https://img.shields.io/badge/GUI-CustomTkinter-blueviolet" alt="GUI Framework" />
   <img src="https://img.shields.io/badge/Engine-PyMuPDF%20(Fitz)-green" alt="PDF Engine" />
-  <img src="https://img.shields.io/badge/Tests-52%20passed-success" alt="Tests status" />
+  <img src="https://img.shields.io/badge/Tests-60%20passed-success" alt="Tests status" />
   <img src="https://img.shields.io/badge/Installer-Inno%20Setup-informational" alt="Inno Setup" />
 </p>
 
@@ -22,7 +22,7 @@ O **DocForge PDF** é uma aplicação desktop rápida, moderna e leve para manip
 * **Juntar múltiplos PDFs** com ordenação humana natural (evitando a clássica desordem `Doc 1, Doc 10, Doc 2`).
 * **Separar e extrair páginas** individuais ou intervalos personalizados com alta velocidade.
 * **Integração nativa ao Windows Explorer (Menu de Contexto):** ações disponíveis no clique com o botão direito diretamente sobre arquivos PDF e pastas, sem exigir privilégios de Administrador.
-* **Coordenação Inteligente de Múltiplas Instâncias (IPC):** ao selecionar 20 arquivos e clicar no botão direito, o Windows abre 20 processos. O DocForge intercepta e consolida todas as instâncias em uma única janela via socket local (TCP Loopback) com debounce.
+* **Coordenação Inteligente de Múltiplas Instâncias (IPC):** ao selecionar 20+ arquivos e clicar no botão direito, o Windows abre dezenas de processos. O DocForge elege um único Mestre via Mutex do kernel do Windows e consolida todos os arquivos selecionados via porta TCP efêmera sem abrir múltiplas janelas.
 
 ---
 
@@ -31,21 +31,21 @@ O **DocForge PDF** é uma aplicação desktop rápida, moderna e leve para manip
 1. **União de PDFs (Merge):**
    * Arrastar e soltar (*Drag & Drop*) ou seleção múltipla via explorador.
    * Reorganização de páginas e documentos (subir, descer, ordenar).
-   * Modo **Fast-Merge:** detecta sequências padronizadas de scanner (`Scan_001.pdf`, `Scan_002.pdf`) e mescla automaticamente salvando como `Scan_Completo.pdf`.
+   * **Merge Headless pelo Menu de Contexto:** ordena naturalmente qualquer sequência (`Documento_0001.pdf` … `Documento_XXXX.pdf`), une os arquivos sem abrir janela e destaca o PDF resultante no Explorer já em **modo de renomeação (F2)**.
 
 2. **Divisão e Extração (Split):**
    * Visualização da quantidade de páginas e tamanho do arquivo.
-   * Extração de todas as páginas em arquivos individuais (`pagina_01.pdf`, `pagina_02.pdf`, ...).
-   * Extração por intervalos customizados (ex: `1-3, 5, 8-10`).
+   * Extração de todas as páginas em arquivos individuais seguindo o padrão **`Nome_do_Documento_0001.pdf`**, `Nome_do_Documento_0002.pdf`, etc. (via UI ou silenciosamente pelo menu de contexto).
+   * Extração por intervalos customizados na UI (ex: `1-3, 5, 8-10`).
 
 3. **Integração com o Menu do Botão Direito (Context Menu):**
    * **Arquivos PDF:** Menu cascata (*drawer*) com as opções:
-     * *Juntar PDFs no DocForge*
-     * *Merge Rápido (Auto-Ordem)*
-     * *Separar / Extrair Páginas*
-   * **Pastas:** Opção de juntar todos os PDFs da pasta com um clique:
+     * *Juntar PDFs* (execução silenciosa + renomeação direta no Explorer)
+     * *Expandir PDF (Separar Páginas)* (execução silenciosa em `_0001.pdf` … `_XXXX.pdf`)
+     * *Abrir no DocForge (Interface)* (abre a UI completa com os arquivos carregados)
+   * **Pastas:** Opção de juntar todos os PDFs da pasta silenciosamente com um clique:
      * *DocForge: Juntar todos os PDFs desta pasta*
-   * Utiliza chaves de usuário (`HKCU`) através da especificação oficial `ExtendedSubCommandsKey` do Windows.
+   * Utiliza chaves de usuário (`HKCU`) através das especificações `ExtendedSubCommandsKey` e `MultiSelectModel=Player` do Windows.
 
 ---
 
@@ -57,7 +57,7 @@ O **DocForge PDF** é uma aplicação desktop rápida, moderna e leve para manip
 1. Acesse a pasta `dist_installer/` (ou baixe da aba de **Releases** do GitHub).
 2. Execute o instalador:
    ```text
-   DocForge_PDF_Setup_v1.0.0.exe
+   DocForge_PDF_Setup_v1.1.0.exe
    ```
 3. O assistente de instalação permitirá:
    * Escolher se deseja instalar apenas para o usuário atual (sem necessidade de privilégios de Administrador) ou para todos os usuários da máquina.
@@ -114,16 +114,16 @@ O DocForge PDF pode ser acionado diretamente pelo terminal ou scripts automatiza
 # Abrir a interface gráfica normalmente
 python main.py
 
-# Unir arquivos específicos
+# Unir arquivos silenciosamente (headless + modo renomeação no Explorer)
 python main.py --action merge "doc1.pdf" "doc2.pdf"
 
-# Executar Fast-Merge silencioso para documentos de scanner
-python main.py --action fast-merge "Scan_001.pdf" "Scan_002.pdf"
-
-# Abrir no modo de divisão para um arquivo
+# Expandir todas as páginas silenciosamente em Nome_do_Documento_0001.pdf...
 python main.py --action split "documento.pdf"
 
-# Juntar todos os PDFs dentro de uma pasta
+# Abrir a interface gráfica com os arquivos pré-carregados
+python main.py --action gui "doc1.pdf" "doc2.pdf"
+
+# Juntar todos os PDFs dentro de uma pasta silenciosamente
 python main.py --action merge-folder "C:\Caminho\Da\Pasta"
 
 # Registrar o menu de contexto no Windows via linha de comando
@@ -147,7 +147,7 @@ Compila com PyInstaller incluindo todas as dependências e o interpretador embut
 .\build.bat
 ```
 
-### 2. Gerar o Instalador Único Setup (`dist_installer\DocForge_PDF_Setup_v1.0.0.exe`)
+### 2. Gerar o Instalador Único Setup (`dist_installer\DocForge_PDF_Setup_v1.1.0.exe`)
 Compila o executável via PyInstaller e em seguida empacota no instalador oficial do Windows via **Inno Setup**:
 ```cmd
 .\build_setup.bat
@@ -171,7 +171,7 @@ docforge_pdf/
 │   └── main.py                # Ponto de entrada interno do pacote
 ├── installer/
 │   └── setup.iss              # Script de compilação do Inno Setup
-├── tests/                     # Suíte de 52 testes automatizados com Pytest
+├── tests/                     # Suíte de 60 testes automatizados com Pytest
 ├── build.bat                  # Script de build rápido com PyInstaller
 ├── build_setup.bat            # Script de compilação completa do instalador Setup
 ├── main.py                    # Ponto de entrada raiz

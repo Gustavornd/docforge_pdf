@@ -1,13 +1,17 @@
 """
 Ponto de entrada principal do DocForge PDF.
 Gerencia argumentos CLI, comunicação inter-processos (IPC) para seleção múltipla do Explorer,
-execução de ações automáticas (como Fast-Merge de sequências de scanner) e lançamento da GUI.
+execução silenciosa (headless) de ações de menu de contexto e lançamento sob demanda da GUI.
 """
 
 import argparse
+import ctypes
 import logging
+import logging.handlers
 import os
+from pathlib import Path
 import sys
+import tempfile
 from typing import List, Optional
 
 # Garantir que a raiz do projeto esteja no sys.path
@@ -15,19 +19,111 @@ pkg_parent = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if pkg_parent not in sys.path:
     sys.path.insert(0, pkg_parent)
 
-from docforge_pdf.core import ipc_collector, pdf_engine, sorter
+# Imports leves (apenas stdlib) no topo para startup ultra-rápido do cliente IPC
+from docforge_pdf.core import ipc_collector, sorter
 from docforge_pdf.core.win_registry import (
-    reveal_in_explorer,
     register_context_menu,
+    reveal_in_explorer,
     unregister_context_menu,
 )
-from docforge_pdf.ui.app_window import DocForgeApp
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="[%(asctime)s] [%(levelname)s] %(name)s: %(message)s",
-)
+# Carregados sob demanda apenas no processo Mestre ou quando a UI for aberta
+DocForgeApp = None
+pdf_engine = None
+
 logger = logging.getLogger("docforge_main")
+
+
+def _get_pdf_engine():
+    """Carrega o motor PyMuPDF sob demanda (apenas no processo Mestre)."""
+    global pdf_engine
+    if pdf_engine is None:
+        from docforge_pdf.core import pdf_engine as _pdf_engine
+        pdf_engine = _pdf_engine
+    return pdf_engine
+
+
+def _get_app_class():
+    """Carrega a interface gráfica CustomTkinter sob demanda."""
+    global DocForgeApp
+    if DocForgeApp is None:
+        from docforge_pdf.ui.app_window import DocForgeApp as _DocForgeApp
+        DocForgeApp = _DocForgeApp
+    return DocForgeApp
+
+
+def _configure_runtime_logging() -> None:
+    """
+    Protege stdout/stderr em builds --noconsole e ativa log rotativo em %LOCALAPPDATA%
+    para diagnóstico de execuções disparadas pelo Windows Explorer.
+    """
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+    root_logger = logging.getLogger()
+    if not root_logger.handlers:
+        logging.basicConfig(
+            level=logging.INFO,
+            format="[%(asctime)s] [%(levelname)s] %(name)s: %(message)s",
+        )
+
+    has_file_handler = any(
+        isinstance(h, logging.handlers.RotatingFileHandler) for h in root_logger.handlers
+    )
+    if not has_file_handler:
+        try:
+            base_dir = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+            log_dir = os.path.join(base_dir, "DocForge PDF", "logs")
+            os.makedirs(log_dir, exist_ok=True)
+            log_path = os.path.join(log_dir, "docforge.log")
+            file_handler = logging.handlers.RotatingFileHandler(
+                log_path,
+                maxBytes=1_000_000,
+                backupCount=2,
+                encoding="utf-8",
+            )
+            file_handler.setFormatter(
+                logging.Formatter("[%(asctime)s] [%(levelname)s] %(name)s: %(message)s")
+            )
+            root_logger.addHandler(file_handler)
+        except OSError:
+            pass
+
+
+def _unique_output_path(directory: str, filename: str) -> str:
+    """
+    Retorna um caminho de arquivo único em directory para evitar sobrescrever arquivos existentes.
+    Ex: Documento_Completo.pdf -> Documento_Completo (1).pdf -> Documento_Completo (2).pdf
+    """
+    candidate = os.path.join(directory, filename)
+    if not os.path.exists(candidate):
+        return candidate
+
+    stem = Path(filename).stem
+    suffix = Path(filename).suffix or ".pdf"
+    counter = 1
+    while True:
+        alt_name = f"{stem} ({counter}){suffix}"
+        alt_path = os.path.join(directory, alt_name)
+        if not os.path.exists(alt_path):
+            return alt_path
+        counter += 1
+
+
+def _show_native_alert(title: str, message: str, is_error: bool = True) -> None:
+    """Exibe alerta nativo do Windows em falhas headless sem carregar Tkinter."""
+    if (
+        sys.platform == "win32"
+        and os.environ.get("DOCFORGE_NO_EXPLORER") != "1"
+        and "PYTEST_CURRENT_TEST" not in os.environ
+    ):
+        try:
+            flags = 0x00000010 if is_error else 0x00000030  # MB_ICONERROR / MB_ICONWARNING
+            ctypes.windll.user32.MessageBoxW(0, message, title, flags)
+        except Exception:
+            pass
 
 
 def expand_and_normalize_inputs(inputs: List[str]) -> List[str]:
@@ -70,28 +166,87 @@ def expand_and_normalize_inputs(inputs: List[str]) -> List[str]:
     return result
 
 
-def execute_fast_merge(file_list: List[str]) -> bool:
+def execute_headless_merge(file_list: List[str]) -> bool:
     """
-    Executa o merge automático de uma sequência de scanner.
-    Ordena alfanumericamente e salva como <Prefixo>_Completo.pdf na pasta de origem.
-    Retorna True se concluído com sucesso, False se falhou.
+    Executa a união silenciosa (sem UI) dos PDFs fornecidos.
+    Ordena alfanumericamente, gera nome único na pasta de origem e ativa
+    a renomeação direta no Windows Explorer (OFASI_EDIT / F2).
     """
-    if not file_list:
+    if not file_list or len(file_list) < 2:
+        logger.warning("Merge headless requer pelo menos 2 arquivos PDF.")
+        if file_list and len(file_list) == 1:
+            _show_native_alert(
+                "DocForge PDF",
+                "Selecione 2 ou mais arquivos PDF para juntar.",
+                is_error=False,
+            )
         return False
 
     try:
         sorted_files = sorter.natural_sort(file_list)
         output_name = sorter.suggest_output_filename(sorted_files)
         first_dir = os.path.dirname(sorted_files[0])
-        dest_path = os.path.join(first_dir, output_name)
+        dest_path = _unique_output_path(first_dir, output_name)
 
-        logger.info(f"Executando Fast-Merge para {len(sorted_files)} arquivos -> '{dest_path}'")
-        pdf_engine.merge_pdfs(sorted_files, dest_path)
-        reveal_in_explorer(dest_path)
+        logger.info(f"Executando Merge headless para {len(sorted_files)} arquivos -> '{dest_path}'")
+        _get_pdf_engine().merge_pdfs(sorted_files, dest_path)
+        reveal_in_explorer(dest_path, edit_mode=True)
         return True
     except Exception as e:
-        logger.error(f"Falha ao executar Fast-Merge automático: {e}")
+        logger.error(f"Falha ao executar Merge headless: {e}")
+        _show_native_alert(
+            "DocForge PDF - Erro ao Juntar",
+            f"Não foi possível juntar os PDFs selecionados:\n\n{e}",
+            is_error=True,
+        )
         return False
+
+
+def execute_fast_merge(file_list: List[str]) -> bool:
+    """Compatibilidade com chamadas legadas de Fast-Merge: delega para merge headless."""
+    return execute_headless_merge(file_list)
+
+
+def execute_headless_split(file_list: List[str]) -> bool:
+    """
+    Executa a expansão silenciosa (sem UI) de todas as páginas de cada PDF selecionado.
+    Salva na mesma pasta de origem seguindo o padrão Nome_do_Documento_XXXX.pdf.
+    """
+    if not file_list:
+        return False
+
+    sorted_files = sorter.natural_sort(file_list)
+    engine = _get_pdf_engine()
+    all_generated: List[str] = []
+    errors: List[str] = []
+
+    for pdf_path in sorted_files:
+        try:
+            out_dir = os.path.dirname(pdf_path)
+            prefix = Path(pdf_path).stem
+            logger.info(f"Executando Expandir (Split) headless para '{pdf_path}' -> prefixo '{prefix}'")
+            generated = engine.split_all_pages(
+                file_path=pdf_path,
+                output_dir=out_dir,
+                prefix=prefix,
+                min_pad=4,
+            )
+            all_generated.extend(generated)
+        except Exception as e:
+            logger.error(f"Falha ao expandir '{pdf_path}': {e}")
+            errors.append(f"{os.path.basename(pdf_path)}: {e}")
+
+    if all_generated:
+        reveal_in_explorer(all_generated[0], edit_mode=False)
+
+    if errors:
+        _show_native_alert(
+            "DocForge PDF - Erro ao Expandir",
+            "Ocorreram erros ao separar páginas:\n\n" + "\n".join(errors),
+            is_error=True,
+        )
+
+    return len(all_generated) > 0 and not errors
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -101,7 +256,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--action",
-        choices=["merge", "fast-merge", "split", "merge-folder"],
+        choices=["merge", "fast-merge", "split", "merge-folder", "gui"],
         default="merge",
         help="Ação a ser executada com os arquivos fornecidos.",
     )
@@ -140,6 +295,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     """
     Ponto de entrada principal da aplicação.
     """
+    _configure_runtime_logging()
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
@@ -156,7 +312,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     raw_files = list(args.files)
     effective_action = args.action
 
-    # Caso especial: merge-folder converte diretório em lista de PDFs
     if effective_action == "merge-folder":
         effective_action = "merge"
 
@@ -173,29 +328,31 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
 
     if not is_master:
-        # Instância secundária entregou arquivos ao Mestre e encerra
         return 0
 
-    # Expandir quaisquer arquivos coletados que possam ter vindo como diretório via IPC
     final_files = expand_and_normalize_inputs(collected_files)
-
-    # 1. Tratar Fast-Merge
-    if resolved_action == "fast-merge":
-        if sorter.is_scanner_sequence(final_files):
-            success = execute_fast_merge(final_files)
-            if success:
-                return 0
-            # Se falhou o fast-merge silencioso, cai para abrir a interface gráfica
-            logger.warning("Falha no Fast-Merge automático. Abrindo interface gráfica com os arquivos.")
-        # Se NÃO for sequência de scanner (ex: RG.pdf, CPF.pdf), abre a GUI para o usuário conferir a ordem
-        resolved_action = "merge"
-
-    # 2. Inicializar Interface Gráfica
-    app = DocForgeApp(
-        initial_files=final_files,
-        initial_action=resolved_action,
+    logger.info(
+        f"[PID={os.getpid()}] Master coletou {len(final_files)} arquivo(s) para action='{resolved_action}'"
     )
-    app.mainloop()
+
+    # 1. Abertura explícita da interface gráfica (ou abertura sem arquivos)
+    if not final_files or resolved_action == "gui":
+        app_cls = _get_app_class()
+        app = app_cls(
+            initial_files=final_files,
+            initial_action="merge",
+        )
+        app.mainloop()
+        return 0
+
+    # 2. Execução Headless de União (Merge / Fast-Merge / Merge-Folder)
+    if resolved_action in ("merge", "fast-merge"):
+        return 0 if execute_headless_merge(final_files) else 1
+
+    # 3. Execução Headless de Expansão (Split todas as páginas)
+    if resolved_action == "split":
+        return 0 if execute_headless_split(final_files) else 1
+
     return 0
 
 

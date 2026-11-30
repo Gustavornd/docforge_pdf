@@ -241,10 +241,15 @@ def merge_pdfs(file_paths: List[str], output_path: str) -> None:
         merged_doc.close()
 
 
-def split_all_pages(file_path: str, output_dir: str, prefix: Optional[str] = None) -> List[str]:
+def split_all_pages(
+    file_path: str,
+    output_dir: str,
+    prefix: Optional[str] = None,
+    min_pad: int = 4,
+) -> List[str]:
     """
     Separa cada página do documento PDF em um arquivo individual.
-    Salva como <prefix>_001.pdf, <prefix>_002.pdf, etc.
+    Salva como <prefix>_0001.pdf, <prefix>_0002.pdf, etc. (escalando dígitos automaticamente).
     Retorna a lista de caminhos gerados.
     """
     if not os.path.isfile(file_path):
@@ -262,7 +267,7 @@ def split_all_pages(file_path: str, output_dir: str, prefix: Optional[str] = Non
         if total_pages == 0:
             raise ValueError(f"O documento '{file_path}' não possui páginas.")
 
-        pad_width = max(3, len(str(total_pages)))
+        pad_width = max(min_pad, len(str(total_pages)))
         generated_files: List[str] = []
 
         for i in range(total_pages):

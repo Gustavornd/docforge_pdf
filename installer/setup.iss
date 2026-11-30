@@ -4,7 +4,7 @@
 ; ==============================================================================
 
 #define MyAppName "DocForge PDF"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Gustavornd"
 #define MyAppURL "https://github.com/Gustavornd/docforge_pdf"
 #define MyAppExeName "DocForge PDF.exe"
@@ -53,4 +53,4 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 
 [UninstallRun]
 ; Remove o menu de contexto antes de apagar os arquivos
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--unregister-menu"; Flags: runhidden
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--unregister-menu"; RunOnceId: "DocForgeUnregisterMenu"; Flags: runhidden
